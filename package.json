@@ -1,0 +1,43 @@
+{
+  "name": "@b3-crow/cctv-ingest-service",
+  "description": "Cloudflare Worker for CCTV stream ingestion and Gemini Live API analysis",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --env local --port 8015 --inspector-port 9240 --persist-to ../.wrangler/state",
+    "deploy": "wrangler deploy --minify",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "db:studio:remote": "REMOTE=1 drizzle-kit studio",
+    "lint": "eslint src/",
+    "lint:fix": "eslint src/ --fix",
+    "format": "bun run prettier src/ --write",
+    "prepare": "husky"
+  },
+  "dependencies": {
+    "@antfu/eslint-config": "^6.7.3",
+    "drizzle-orm": "^0.45.1",
+    "hono": "^4.11.3",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@commitlint/config-conventional": "^20.3.1",
+    "@deox/drizzle-d1-utils": "^0.0.1",
+    "better-sqlite3": "^12.5.0",
+    "drizzle-kit": "^0.31.8",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.2.7",
+    "prettier": "^3.7.4",
+    "wrangler": "^4.58.0"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,css,scss,html,yml,yaml}": [
+      "prettier --write"
+    ]
+  }
+}
