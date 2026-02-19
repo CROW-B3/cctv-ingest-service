@@ -21,7 +21,31 @@ const SYSTEM_PROMPT = `You are a CCTV customer behavior analyst. Analyze the vid
 
 Provide concise, actionable observations as they happen. Each response should be a brief insight about what you observe.`;
 
-const FRAMES_BEFORE_ANALYSIS_TRIGGER = 3;
+const ANALYSIS_TRIGGER_INTERVAL_FRAMES = 5;
+const GEMINI_MAX_RETRIES = 5;
+const GEMINI_BASE_DELAY_MS = 1000;
+
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  maxRetries: number,
+  baseDelayMs: number,
+  label: string,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxRetries) break;
+      const jitter = Math.random() * baseDelayMs;
+      const delay = baseDelayMs * 2 ** attempt + jitter;
+      console.warn(`[${label}] attempt ${attempt + 1} failed, retrying in ${Math.round(delay)}ms`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  throw lastError;
+}
 
 function buildGeminiHttpUrl(apiKey: string): string {
   return GEMINI_WEBSOCKET_URL.replace('wss://', 'https://') + `?key=${apiKey}`;
@@ -46,10 +70,18 @@ function buildSetupMessage(): object {
   };
 }
 
-function buildMediaChunkMessage(mimeType: string, base64Data: string): object {
+function buildVideoFrameMessage(base64Data: string): object {
   return {
     realtimeInput: {
-      mediaChunks: [{ mimeType, data: base64Data }],
+      mediaChunks: [{ mimeType: 'image/jpeg', data: base64Data }],
+    },
+  };
+}
+
+function buildAudioChunkMessage(base64Data: string): object {
+  return {
+    realtimeInput: {
+      mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: base64Data }],
     },
   };
 }
@@ -93,9 +125,9 @@ export class IngestSession extends DurableObject<Environment> {
   private clientWebSocket: WebSocket | null = null;
   private geminiWebSocket: WebSocket | null = null;
   private sessionId: string = '';
+  private organizationId: string = '';
   private database: ReturnType<typeof drizzle>;
   private receivedFrameCount: number = 0;
-  private hasTriggeredAnalysis: boolean = false;
 
   constructor(ctx: DurableObjectState, env: Environment) {
     super(ctx, env);
@@ -106,12 +138,31 @@ export class IngestSession extends DurableObject<Environment> {
     const requestUrl = new URL(request.url);
     const sourceType = requestUrl.searchParams.get('sourceType') || 'camera';
     const sourceName = requestUrl.searchParams.get('sourceName') || 'unknown';
+    const providedApiKey = requestUrl.searchParams.get('apiKey');
 
     const { 0: clientSocket, 1: serverSocket } = new WebSocketPair();
 
     this.sessionId = crypto.randomUUID();
     this.clientWebSocket = serverSocket;
     serverSocket.accept();
+
+    // Resolve organizationId from API key
+    if (providedApiKey) {
+      try {
+        const apiGatewayUrl = this.env.API_GATEWAY_URL || 'https://api.crowai.dev';
+        const verifyRes = await fetch(`${apiGatewayUrl}/api/v1/auth/api-key/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: providedApiKey }),
+        });
+        if (verifyRes.ok) {
+          const verifyData = await verifyRes.json() as { metadata?: { organizationId?: string } };
+          this.organizationId = verifyData.metadata?.organizationId || '';
+        }
+      } catch (err) {
+        console.warn('Failed to verify API key:', err);
+      }
+    }
 
     await this.createSession(sourceType, sourceName);
     await this.connectToGemini();
@@ -133,26 +184,36 @@ export class IngestSession extends DurableObject<Environment> {
     });
   }
 
-  private async connectToGemini(): Promise<void> {
+  private async connectToGemini(isReconnect = false): Promise<void> {
     const geminiUrl = buildGeminiHttpUrl(this.env.GEMINI_API_KEY);
 
     try {
-      const response = await fetch(geminiUrl, { headers: { Upgrade: 'websocket' } });
-      const websocket = response.webSocket;
-
-      if (!websocket) {
-        this.sendClientMessage({ type: 'error', message: 'Failed to establish Gemini WebSocket' });
-        return;
-      }
+      const websocket = await withRetry(
+        async () => {
+          const response = await fetch(geminiUrl, { headers: { Upgrade: 'websocket' } });
+          if (response.status === 429) throw new Error('Rate limited (429)');
+          const ws = response.webSocket;
+          if (!ws) throw new Error('No WebSocket in response');
+          return ws;
+        },
+        GEMINI_MAX_RETRIES,
+        GEMINI_BASE_DELAY_MS,
+        'connectToGemini',
+      );
 
       websocket.accept();
       this.geminiWebSocket = websocket;
       websocket.send(JSON.stringify(buildSetupMessage()));
 
+      if (isReconnect) {
+        this.receivedFrameCount = 0;
+        this.sendClientMessage({ type: 'status', message: 'Gemini reconnected' });
+      }
+
       this.attachGeminiEventListeners(websocket);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      this.sendClientMessage({ type: 'error', message: `Gemini connect failed: ${errorMessage}` });
+      this.sendClientMessage({ type: 'error', message: `Gemini connect failed after retries: ${errorMessage}` });
     }
   }
 
@@ -163,7 +224,10 @@ export class IngestSession extends DurableObject<Environment> {
     });
 
     websocket.addEventListener('close', () => {
-      this.sendClientMessage({ type: 'status', message: 'Gemini connection closed' });
+      if (this.clientWebSocket?.readyState === WebSocket.READY_STATE_OPEN) {
+        this.sendClientMessage({ type: 'status', message: 'Gemini disconnected, reconnecting...' });
+        this.connectToGemini(true);
+      }
     });
 
     websocket.addEventListener('error', () => {
@@ -179,17 +243,16 @@ export class IngestSession extends DurableObject<Environment> {
   }
 
   private forwardVideoFrame(base64Data: string): void {
-    this.sendToGemini(buildMediaChunkMessage('image/jpeg', base64Data));
+    this.sendToGemini(buildVideoFrameMessage(base64Data));
     this.receivedFrameCount++;
 
-    if (this.receivedFrameCount < FRAMES_BEFORE_ANALYSIS_TRIGGER || this.hasTriggeredAnalysis) return;
-
-    this.hasTriggeredAnalysis = true;
-    this.sendToGemini(buildAnalysisTriggerMessage());
+    if (this.receivedFrameCount % ANALYSIS_TRIGGER_INTERVAL_FRAMES === 0) {
+      this.sendToGemini(buildAnalysisTriggerMessage());
+    }
   }
 
   private forwardAudioChunk(base64Data: string): void {
-    this.sendToGemini(buildMediaChunkMessage('audio/pcm;rate=16000', base64Data));
+    this.sendToGemini(buildAudioChunkMessage(base64Data));
   }
 
   private async handleGeminiResponse(rawResponse: string): Promise<void> {
@@ -211,6 +274,26 @@ export class IngestSession extends DurableObject<Environment> {
     });
 
     this.sendClientMessage({ type: 'analysis', text: analysisText });
+
+    // Send to interaction queue if we have an organizationId
+    if (this.organizationId && this.env.INTERACTION_QUEUE) {
+      try {
+        await this.env.INTERACTION_QUEUE.send({
+          organizationId: this.organizationId,
+          sourceType: 'cctv',
+          sessionId: this.sessionId,
+          data: JSON.stringify({
+            analysisResult: analysisText,
+            frameTimestamp: Date.now(),
+            cameraId: this.sessionId,
+          }),
+          summary: analysisText.slice(0, 200),
+          timestamp: Date.now(),
+        });
+      } catch (err) {
+        console.warn('Failed to send to interaction queue:', err);
+      }
+    }
   }
 
   private async handleSessionClose(): Promise<void> {
