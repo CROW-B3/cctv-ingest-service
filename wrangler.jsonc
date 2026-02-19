@@ -31,6 +31,14 @@
       "new_classes": ["IngestSession"],
     },
   ],
+  "queues": {
+    "producers": [
+      {
+        "queue": "crow-interaction-queue",
+        "binding": "INTERACTION_QUEUE",
+      },
+    ],
+  },
   "env": {
     "dev": {
       "durable_objects": {
@@ -49,6 +57,14 @@
           "migrations_dir": "drizzle/migrations",
         },
       ],
+      "queues": {
+        "producers": [
+          {
+            "queue": "crow-interaction-queue-dev",
+            "binding": "INTERACTION_QUEUE",
+          },
+        ],
+      },
     },
     "local": {
       "durable_objects": {
@@ -67,6 +83,14 @@
           "migrations_dir": "drizzle/migrations",
         },
       ],
+      "queues": {
+        "producers": [
+          {
+            "queue": "crow-interaction-queue-local",
+            "binding": "INTERACTION_QUEUE",
+          },
+        ],
+      },
     },
   },
 }
