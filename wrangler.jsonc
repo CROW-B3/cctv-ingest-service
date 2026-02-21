@@ -39,8 +39,14 @@
       },
     ],
   },
+  "routes": [
+    { "pattern": "cctv.crowai.dev", "custom_domain": true },
+  ],
   "env": {
     "dev": {
+      "routes": [
+        { "pattern": "dev.cctv.crowai.dev", "custom_domain": true },
+      ],
       "durable_objects": {
         "bindings": [
           {
