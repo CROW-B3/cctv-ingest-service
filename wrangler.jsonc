@@ -31,8 +31,22 @@
       "new_classes": ["IngestSession"],
     },
   ],
+  "queues": {
+    "producers": [
+      {
+        "queue": "crow-interaction-queue",
+        "binding": "INTERACTION_QUEUE",
+      },
+    ],
+  },
+  "routes": [
+    { "pattern": "cctv.crowai.dev", "custom_domain": true },
+  ],
   "env": {
     "dev": {
+      "routes": [
+        { "pattern": "dev.cctv.crowai.dev", "custom_domain": true },
+      ],
       "durable_objects": {
         "bindings": [
           {
@@ -49,6 +63,14 @@
           "migrations_dir": "drizzle/migrations",
         },
       ],
+      "queues": {
+        "producers": [
+          {
+            "queue": "crow-interaction-queue-dev",
+            "binding": "INTERACTION_QUEUE",
+          },
+        ],
+      },
     },
     "local": {
       "durable_objects": {
@@ -67,6 +89,14 @@
           "migrations_dir": "drizzle/migrations",
         },
       ],
+      "queues": {
+        "producers": [
+          {
+            "queue": "crow-interaction-queue-local",
+            "binding": "INTERACTION_QUEUE",
+          },
+        ],
+      },
     },
   },
 }
