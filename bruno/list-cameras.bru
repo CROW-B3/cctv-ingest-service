@@ -1,0 +1,19 @@
+meta {
+  name: List Cameras
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/cctv/cameras/{{orgId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiKey}}
+}
+
+headers {
+  Content-Type: application/json
+}

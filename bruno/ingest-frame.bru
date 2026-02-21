@@ -1,0 +1,32 @@
+meta {
+  name: Ingest CCTV Frame
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/cctv/ingest
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiKey}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "cameraId": "cam-001",
+    "timestamp": "2026-02-21T10:00:00Z",
+    "metadata": {
+      "organizationId": "{{orgId}}",
+      "location": "entrance",
+      "resolution": "1920x1080",
+      "frameRate": 30
+    }
+  }
+}
