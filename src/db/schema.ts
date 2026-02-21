@@ -1,5 +1,12 @@
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+export const cameras = sqliteTable('cameras', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').notNull(),
+  cameraId: text('camera_id').notNull(),
+  lastSeenAt: integer('last_seen_at', { mode: 'timestamp' }).notNull(),
+});
+
 export const sessions = sqliteTable('sessions', {
   id: text('id').primaryKey(),
   sourceType: text('source_type').notNull(),
