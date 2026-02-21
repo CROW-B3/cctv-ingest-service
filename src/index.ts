@@ -48,9 +48,8 @@ async function verifyApiKeyAndExtractOrganization(
 async function runVisionAnalysis(ai: Ai, frameData: string): Promise<string> {
   const result = await ai.run('@cf/llava-hf/llava-1.5-7b-hf', {
     image: [...atob(frameData)].map(char => char.charCodeAt(0)),
-    prompt:
-      'Describe what is visible in this camera frame. Include people count, activity type, movement patterns, and any notable observations.',
-    max_tokens: 512,
+    prompt: 'Describe what you see. Count people. Note any unusual activity.',
+    max_tokens: 256,
   });
 
   const output = result as { description?: string } | string;
@@ -68,6 +67,7 @@ function buildInteractionMessage(
   return {
     organizationId,
     sourceType: 'cctv',
+    sessionId: cameraId,
     data: JSON.stringify({ cameraId, aiDescription, metadata }),
     summary: aiDescription.slice(0, 200) || undefined,
     timestamp,
@@ -126,9 +126,109 @@ async function upsertCameraRecord(
   });
 }
 
+async function processFrame(
+  ai: Ai,
+  interactionQueue: Queue,
+  patternQueue: Queue | undefined,
+  database: DrizzleDatabase,
+  organizationId: string,
+  cameraId: string,
+  frameData: string,
+  timestamp: number,
+): Promise<string> {
+  const description = await runVisionAnalysis(ai, frameData);
+
+  const interactionMsg: InteractionQueueMessage = {
+    organizationId,
+    sourceType: 'cctv',
+    sessionId: cameraId,
+    data: JSON.stringify({ cameraId, description, timestamp }),
+    timestamp: Date.now(),
+  };
+
+  await interactionQueue.send(interactionMsg);
+
+  if (patternQueue) {
+    const patternMsg: PatternQueueMessage = {
+      organizationId,
+      sourceType: 'cctv',
+      cameraId,
+      timestamp,
+      aiDescription: description,
+      metadata: {},
+    };
+    await patternQueue.send(patternMsg);
+  }
+
+  await upsertCameraRecord(database, organizationId, cameraId, timestamp);
+
+  return description;
+}
+
 app.get('/health', c =>
   c.json({ status: 'ok', service: 'cctv-ingest-service' }),
 );
+
+app.post('/api/v1/cctv/ingest/frame', async c => {
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
+  const body = await c.req.json<{ cameraId: string; frameData: string; timestamp?: number }>();
+  if (!body.cameraId || !body.frameData) {
+    return c.json({ error: 'Missing required fields: cameraId, frameData' }, 400);
+  }
+
+  const { organizationId } = auth;
+  const timestamp = body.timestamp ?? Date.now();
+  const database = drizzle(c.env.DB, { schema });
+
+  const description = await processFrame(
+    c.env.AI,
+    c.env.INTERACTION_QUEUE,
+    c.env.PATTERN_QUEUE,
+    database,
+    organizationId,
+    body.cameraId,
+    body.frameData,
+    timestamp,
+  );
+
+  return c.json({ success: true, description });
+});
+
+app.post('/api/v1/cctv/ingest/batch', async c => {
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
+  const body = await c.req.json<{
+    frames: Array<{ cameraId: string; frameData: string; timestamp?: number }>;
+  }>();
+  if (!Array.isArray(body.frames) || body.frames.length === 0) {
+    return c.json({ error: 'Missing required field: frames (non-empty array)' }, 400);
+  }
+
+  const { organizationId } = auth;
+  const database = drizzle(c.env.DB, { schema });
+  const results: Array<{ cameraId: string; description: string }> = [];
+
+  for (const frame of body.frames) {
+    if (!frame.cameraId || !frame.frameData) continue;
+    const timestamp = frame.timestamp ?? Date.now();
+    const description = await processFrame(
+      c.env.AI,
+      c.env.INTERACTION_QUEUE,
+      c.env.PATTERN_QUEUE,
+      database,
+      organizationId,
+      frame.cameraId,
+      frame.frameData,
+      timestamp,
+    );
+    results.push({ cameraId: frame.cameraId, description });
+  }
+
+  return c.json({ success: true, processed: results.length, results });
+});
 
 app.post('/api/v1/cctv/ingest', async c => {
   const auth = await verifyApiKeyAndExtractOrganization(
@@ -211,7 +311,7 @@ app.get('/api/v1/cctv/cameras/:organizationId', async c => {
   return c.json({ organizationId, cameras });
 });
 
-app.get('/ws', async (c) => {
+app.get('/ws', async c => {
   const isWebSocketUpgrade = c.req.header('Upgrade') === 'websocket';
   if (!isWebSocketUpgrade) return c.text('Expected WebSocket upgrade', 426);
 
@@ -226,13 +326,13 @@ app.get('/ws', async (c) => {
   return durableObjectStub.fetch(forwardedRequest);
 });
 
-app.get('/sessions', async (c) => {
+app.get('/sessions', async c => {
   const database = drizzle(c.env.DB, { schema });
   const allSessions = await database.select().from(schema.sessions).all();
   return c.json(allSessions);
 });
 
-app.get('/sessions/:id/results', async (c) => {
+app.get('/sessions/:id/results', async c => {
   const sessionId = c.req.param('id');
   const database = drizzle(c.env.DB, { schema });
   const sessionResults = await database
