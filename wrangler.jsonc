@@ -9,6 +9,13 @@
     "enabled": true,
     "head_sampling_rate": 1,
   },
+  "ai": {
+    "binding": "AI",
+  },
+  "vars": {
+    "ENVIRONMENT": "local",
+    "API_GATEWAY_URL": "http://localhost:8000",
+  },
   "d1_databases": [
     {
       "binding": "DB",
@@ -37,6 +44,10 @@
         "queue": "crow-interaction-queue",
         "binding": "INTERACTION_QUEUE",
       },
+      {
+        "queue": "crow-pattern-queue",
+        "binding": "PATTERN_QUEUE",
+      },
     ],
   },
   "routes": [
@@ -44,6 +55,13 @@
   ],
   "env": {
     "dev": {
+      "vars": {
+        "ENVIRONMENT": "dev",
+        "API_GATEWAY_URL": "https://dev.api.crowai.dev",
+      },
+      "ai": {
+        "binding": "AI",
+      },
       "routes": [
         { "pattern": "dev.cctv.crowai.dev", "custom_domain": true },
       ],
@@ -68,6 +86,10 @@
           {
             "queue": "crow-interaction-queue-dev",
             "binding": "INTERACTION_QUEUE",
+          },
+          {
+            "queue": "crow-pattern-queue-dev",
+            "binding": "PATTERN_QUEUE",
           },
         ],
       },
@@ -94,6 +116,10 @@
           {
             "queue": "crow-interaction-queue-local",
             "binding": "INTERACTION_QUEUE",
+          },
+          {
+            "queue": "crow-pattern-queue-local",
+            "binding": "PATTERN_QUEUE",
           },
         ],
       },
