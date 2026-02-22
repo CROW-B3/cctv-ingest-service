@@ -46,15 +46,19 @@ async function verifyApiKeyAndExtractOrganization(
 }
 
 async function runVisionAnalysis(ai: Ai, frameData: string): Promise<string> {
-  const result = await ai.run('@cf/llava-hf/llava-1.5-7b-hf', {
-    image: [...atob(frameData)].map(char => char.charCodeAt(0)),
-    prompt: 'Describe what you see. Count people. Note any unusual activity.',
-    max_tokens: 256,
-  });
-
-  const output = result as { description?: string } | string;
-  if (typeof output === 'string') return output;
-  return output?.description ?? '';
+  try {
+    const result = await ai.run('@cf/uform/uform-gen2-qwen-500m' as any, {
+      image: [...atob(frameData)].map(char => char.charCodeAt(0)),
+      prompt: 'Describe what you see. Count people. Note any unusual activity.',
+      max_tokens: 128,
+    });
+    const output = result as { description?: string } | string;
+    if (typeof output === 'string') return output;
+    return output?.description ?? 'Frame analyzed';
+  } catch {
+    // Fallback: return placeholder so queue message is still sent
+    return 'CCTV frame received (vision analysis unavailable)';
+  }
 }
 
 function buildInteractionMessage(
@@ -169,31 +173,42 @@ app.get('/health', c =>
   c.json({ status: 'ok', service: 'cctv-ingest-service' }),
 );
 
+// Gateway-routed health: /api/v1/cctv/health → forwarded as /api/v1/cctv/health
+app.get('/api/v1/cctv/health', c =>
+  c.json({ status: 'ok', service: 'cctv-ingest-service' }),
+);
+
 app.post('/api/v1/cctv/ingest/frame', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
-  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  try {
+    const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+    if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
-  const body = await c.req.json<{ cameraId: string; frameData: string; timestamp?: number }>();
-  if (!body.cameraId || !body.frameData) {
-    return c.json({ error: 'Missing required fields: cameraId, frameData' }, 400);
+    const body = await c.req.json<{ cameraId: string; frameData: string; timestamp?: number }>();
+    if (!body.cameraId || !body.frameData) {
+      return c.json({ error: 'Missing required fields: cameraId, frameData' }, 400);
+    }
+
+    const { organizationId } = auth;
+    const timestamp = body.timestamp ?? Date.now();
+    const database = drizzle(c.env.DB, { schema });
+
+    const description = await processFrame(
+      c.env.AI,
+      c.env.INTERACTION_QUEUE,
+      c.env.PATTERN_QUEUE,
+      database,
+      organizationId,
+      body.cameraId,
+      body.frameData,
+      timestamp,
+    );
+
+    return c.json({ success: true, description });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[ingest/frame] error:', msg);
+    return c.json({ error: msg }, 500);
   }
-
-  const { organizationId } = auth;
-  const timestamp = body.timestamp ?? Date.now();
-  const database = drizzle(c.env.DB, { schema });
-
-  const description = await processFrame(
-    c.env.AI,
-    c.env.INTERACTION_QUEUE,
-    c.env.PATTERN_QUEUE,
-    database,
-    organizationId,
-    body.cameraId,
-    body.frameData,
-    timestamp,
-  );
-
-  return c.json({ success: true, description });
 });
 
 app.post('/api/v1/cctv/ingest/batch', async c => {

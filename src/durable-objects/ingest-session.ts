@@ -156,8 +156,8 @@ export class IngestSession extends DurableObject<Environment> {
           body: JSON.stringify({ key: providedApiKey }),
         });
         if (verifyRes.ok) {
-          const verifyData = await verifyRes.json() as { metadata?: { organizationId?: string } };
-          this.organizationId = verifyData.metadata?.organizationId || '';
+          const verifyData = await verifyRes.json() as { key?: { metadata?: { organizationId?: string } } };
+          this.organizationId = verifyData.key?.metadata?.organizationId || '';
         }
       } catch (err) {
         console.warn('Failed to verify API key:', err);
