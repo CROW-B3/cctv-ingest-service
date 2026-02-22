@@ -1,3 +1,5 @@
+/// <reference types="@cloudflare/workers-types" />
+
 export interface Environment {
   DB: D1Database;
   INGEST_SESSION: DurableObjectNamespace;

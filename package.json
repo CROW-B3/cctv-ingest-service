@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "wrangler dev --env local --port 8015 --inspector-port 9240 --persist-to ../.wrangler/state",
     "deploy": "wrangler deploy --minify",
+    "typecheck": "tsgo --noEmit",
     "cf-typegen": "wrangler types --env-interface CloudflareBindings",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -22,8 +23,10 @@
     "zod": "^4.3.5"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260228.0",
     "@commitlint/config-conventional": "^20.3.1",
     "@deox/drizzle-d1-utils": "^0.0.1",
+    "@typescript/native-preview": "latest",
     "better-sqlite3": "^12.5.0",
     "drizzle-kit": "^0.31.8",
     "husky": "^9.1.7",

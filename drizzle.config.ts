@@ -1,3 +1,4 @@
+// @ts-ignore - node:process types not available in Workers environment
 import process from 'node:process';
 import { drizzleD1Config } from '@deox/drizzle-d1-utils';
 
@@ -12,5 +13,5 @@ export default drizzleD1Config(
     databaseId: process.env.CLOUDFLARE_D1_DATABASE_ID,
     binding: 'DB',
     remote: process.env.REMOTE === 'true' || process.env.REMOTE === '1',
-  }
+  } as any
 );
