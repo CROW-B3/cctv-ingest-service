@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import app from '../../src/index';
-import { createMockEnv } from '../helpers/mock-env';
+import { createMockEnv, createMockEnvWithBatch } from '../helpers/mock-env';
 
 const BASE = 'http://localhost:3000';
 
@@ -161,5 +161,58 @@ describe('POST /frame', () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toBe('Missing "meta" part');
+  });
+
+  it('tracks session on valid frame upload', async () => {
+    const { env, db } = createMockEnvWithBatch();
+    const fd = buildFormData(validMeta, fakeJpeg);
+    const res = await app.fetch(
+      makeRequest('/frame', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer devtoken' },
+        body: fd,
+      }),
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(
+      db.executedSql.some((s) => s.includes('INSERT OR IGNORE INTO sessions')),
+    ).toBe(true);
+  });
+
+  it('triggers analysis when frame crosses hour boundary', async () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const fetchSpy = vi
+      .stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('ok')));
+
+    const { env, db } = createMockEnvWithBatch({
+      coreServiceUrl: 'https://core.example.com/analyze',
+    });
+    // Simulate an expired session when closeExpiredSessions runs
+    db._setAllResults('SELECT store_id, session_start, session_end', [
+      { store_id: 'test', session_start: 0, session_end: 3600 },
+    ]);
+
+    // bucket_sec = 3600 → new hour, previous session (0–3600) should close
+    const meta = { ...validMeta, bucket_sec: 3600 };
+    const fd = buildFormData(meta, fakeJpeg);
+    const res = await app.fetch(
+      makeRequest('/frame', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer devtoken' },
+        body: fd,
+      }),
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(fetch).toHaveBeenCalledWith(
+      'https://core.example.com/analyze',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    vi.restoreAllMocks();
   });
 });

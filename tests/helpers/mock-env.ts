@@ -56,3 +56,104 @@ export function createMockEnv(overrides?: {
 
   return { env, r2, statement };
 }
+
+// --- Extended D1 mock with batch, all, and query tracking ---
+
+export interface TrackedStatement {
+  sql: string;
+  bindings: unknown[];
+  bind: (...args: unknown[]) => TrackedStatement;
+  run: () => Promise<{ success: true }>;
+  first: () => Promise<unknown>;
+  all: () => Promise<{ results: unknown[] }>;
+}
+
+export interface MockD1WithBatch {
+  prepare: (sql: string) => TrackedStatement;
+  batch: (stmts: TrackedStatement[]) => Promise<unknown[]>;
+  executedSql: string[];
+  _rows: Map<string, unknown[]>;
+  _firstResults: Map<string, unknown>;
+  _setAllResults: (pattern: string, rows: unknown[]) => void;
+  _setFirstResult: (pattern: string, result: unknown) => void;
+}
+
+export function createMockD1WithBatch(): MockD1WithBatch {
+  const executedSql: string[] = [];
+  const allResults = new Map<string, unknown[]>();
+  const firstResults = new Map<string, unknown>();
+
+  function makeStatement(sql: string): TrackedStatement {
+    const stmt: TrackedStatement = {
+      sql,
+      bindings: [],
+      bind(...args: unknown[]) {
+        stmt.bindings = args;
+        return stmt;
+      },
+      async run() {
+        executedSql.push(sql);
+        return { success: true };
+      },
+      async first() {
+        executedSql.push(sql);
+        for (const [pattern, result] of firstResults) {
+          if (sql.includes(pattern)) return result;
+        }
+        return null;
+      },
+      async all() {
+        executedSql.push(sql);
+        for (const [pattern, rows] of allResults) {
+          if (sql.includes(pattern)) return { results: rows };
+        }
+        return { results: [] };
+      },
+    };
+    return stmt;
+  }
+
+  return {
+    executedSql,
+    _rows: allResults,
+    _firstResults: firstResults,
+    _setAllResults(pattern: string, rows: unknown[]) {
+      allResults.set(pattern, rows);
+    },
+    _setFirstResult(pattern: string, result: unknown) {
+      firstResults.set(pattern, result);
+    },
+    prepare(sql: string) {
+      return makeStatement(sql);
+    },
+    async batch(stmts: TrackedStatement[]) {
+      const results = [];
+      for (const s of stmts) {
+        executedSql.push(s.sql);
+        results.push({ success: true });
+      }
+      return results;
+    },
+  };
+}
+
+export function createMockEnvWithBatch(overrides?: {
+  r2?: MockR2Bucket;
+  coreServiceUrl?: string;
+}): {
+  env: Env;
+  r2: MockR2Bucket;
+  db: MockD1WithBatch;
+} {
+  const r2 = overrides?.r2 ?? createMockR2();
+  const db = createMockD1WithBatch();
+
+  const env: Env = {
+    FRAMES: r2 as unknown as R2Bucket,
+    DB: db as unknown as D1Database,
+    AUTH_TOKEN: 'devtoken',
+    CORE_SERVICE_URL: overrides?.coreServiceUrl,
+  };
+
+  return { env, r2, db };
+}
