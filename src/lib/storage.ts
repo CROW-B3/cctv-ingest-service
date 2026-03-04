@@ -1,31 +1,36 @@
+import type { Env } from '../types';
 import type { FrameMeta } from './types';
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-
-const INGEST_DIR = './ingested';
-const METADATA_FILE = path.join(INGEST_DIR, 'metadata.jsonl');
 
 export interface PersistResult {
-  filePath: string;
-  metadataPath: string;
+  r2Key: string;
+  id: string;
 }
 
 export async function persistFrame(
+  env: Env,
   meta: FrameMeta,
   fileBytes: Uint8Array,
 ): Promise<PersistResult> {
-  const dir = path.join(INGEST_DIR, meta.store_id, meta.camera_id);
-  await mkdir(dir, { recursive: true });
+  const r2Key = `frames/${meta.store_id}/${meta.camera_id}/${meta.bucket_sec}_${meta.quality}.jpg`;
 
-  const fileName = `${meta.bucket_sec}_${meta.quality}.jpg`;
-  const filePath = path.join(dir, fileName);
-  await writeFile(filePath, fileBytes);
-
-  const jsonlLine = JSON.stringify({
-    ...meta,
-    persisted_at: new Date().toISOString(),
+  await env.FRAMES.put(r2Key, fileBytes, {
+    httpMetadata: { contentType: 'image/jpeg' },
   });
-  await appendFile(METADATA_FILE, `${jsonlLine}\n`);
 
-  return { filePath, metadataPath: METADATA_FILE };
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    'INSERT INTO frames (id, store_id, camera_id, bucket_sec, quality, r2_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  )
+    .bind(
+      id,
+      meta.store_id,
+      meta.camera_id,
+      meta.bucket_sec,
+      meta.quality,
+      r2Key,
+      new Date().toISOString(),
+    )
+    .run();
+
+  return { r2Key, id };
 }
