@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "crow-cctv-ingest-service",
-  "account_id": "8f0203259905d8923687286c84921e6c",
+  "account_id": "42f21897d042e136fa878fffdc75a7c5",
   "main": "src/index.ts",
   "compatibility_flags": ["nodejs_compat"],
   "compatibility_date": "2025-12-17",
@@ -9,4 +9,18 @@
     "enabled": true,
     "head_sampling_rate": 1,
   },
+  "r2_buckets": [
+    {
+      "binding": "FRAMES",
+      "bucket_name": "crow-cctv-frames",
+    },
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "crow-cctv-meta",
+      "database_id": "425d748e-2639-4fb1-8345-85fe78e9c7dd",
+      "migrations_dir": "migrations",
+    },
+  ],
 }
