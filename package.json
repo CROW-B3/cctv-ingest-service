@@ -3,7 +3,7 @@
   "description": "CROW CCTV ingest service — accepts frame uploads, persists to storage",
   "type": "module",
   "scripts": {
-    "dev": "bun run --hot src/index.ts",
+    "dev": "wrangler dev --port 3000",
     "deploy": "wrangler deploy --minify",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",

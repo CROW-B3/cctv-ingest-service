@@ -1,14 +1,13 @@
+import type { Env } from '../types';
 import { Hono } from 'hono';
 import { persistFrame } from '../lib/storage';
 import { frameMetaSchema } from '../lib/types';
 
-const AUTH_TOKEN = 'devtoken';
-
-const frame = new Hono();
+const frame = new Hono<{ Bindings: Env }>();
 
 frame.post('/', async (c) => {
   const authHeader = c.req.header('Authorization');
-  if (authHeader !== `Bearer ${AUTH_TOKEN}`) {
+  if (authHeader !== `Bearer ${c.env.AUTH_TOKEN}`) {
     return c.json({ ok: false, error: 'Unauthorized' }, 401);
   }
 
@@ -47,7 +46,7 @@ frame.post('/', async (c) => {
   }
 
   const fileBytes = new Uint8Array(await filePart.arrayBuffer());
-  await persistFrame(parsed.data, fileBytes);
+  await persistFrame(c.env, parsed.data, fileBytes);
 
   return c.json({ ok: true });
 });
