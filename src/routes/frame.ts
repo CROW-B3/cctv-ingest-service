@@ -1,6 +1,8 @@
 import type { Env } from '../types';
 import { Hono } from 'hono';
+import { closeExpiredSessions, trackSession } from '../lib/session';
 import { persistFrame } from '../lib/storage';
+import { triggerAnalysis } from '../lib/trigger';
 import { frameMetaSchema } from '../lib/types';
 
 const frame = new Hono<{ Bindings: Env }>();
@@ -47,6 +49,17 @@ frame.post('/', async (c) => {
 
   const fileBytes = new Uint8Array(await filePart.arrayBuffer());
   await persistFrame(c.env, parsed.data, fileBytes);
+
+  try {
+    const { store_id, bucket_sec } = parsed.data;
+    await trackSession(c.env.DB, store_id, bucket_sec);
+    const jobs = await closeExpiredSessions(c.env.DB, store_id, bucket_sec);
+    for (const job of jobs) {
+      await triggerAnalysis(c.env.CORE_SERVICE_URL, job);
+    }
+  } catch (err) {
+    console.error('[frame] Session tracking error:', err);
+  }
 
   return c.json({ ok: true });
 });
