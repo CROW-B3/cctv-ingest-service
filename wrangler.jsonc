@@ -1,26 +1,58 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "crow-cctv-ingest-service",
-  "account_id": "42f21897d042e136fa878fffdc75a7c5",
+  "account_id": "8f0203259905d8923687286c84921e6c",
   "main": "src/index.ts",
   "compatibility_flags": ["nodejs_compat"],
   "compatibility_date": "2025-12-17",
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
+    "head_sampling_rate": 1
   },
+  "vars": {
+    "ENVIRONMENT": "prod"
+  },
+  "durable_objects": {
+    "bindings": []
+  },
+  "migrations": [
+    { "tag": "v1", "new_classes": ["IngestSession"] },
+    { "tag": "v2", "deleted_classes": ["IngestSession"] }
+  ],
   "r2_buckets": [
     {
       "binding": "FRAMES",
-      "bucket_name": "crow-cctv-frames",
-    },
+      "bucket_name": "crow-cctv-frames"
+    }
   ],
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "crow-cctv-meta",
-      "database_id": "425d748e-2639-4fb1-8345-85fe78e9c7dd",
-      "migrations_dir": "migrations",
-    },
+      "database_name": "crow-cctv-ingest-db",
+      "database_id": "d7547f39-7112-457b-84c6-610e2686cce5",
+      "migrations_dir": "migrations"
+    }
   ],
+  "env": {
+    "dev": {
+      "vars": {
+        "ENVIRONMENT": "dev",
+        "CORE_SERVICE_URL": "https://dev.interactions.crowai.dev"
+      },
+      "r2_buckets": [
+        {
+          "binding": "FRAMES",
+          "bucket_name": "crow-cctv-frames-dev"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "crow-cctv-ingest-db-dev",
+          "database_id": "629beb8d-b768-4d5b-a566-7e8b243d12d4",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
 }
