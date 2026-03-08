@@ -48,6 +48,10 @@
         "queue": "crow-pattern-queue",
         "binding": "PATTERN_QUEUE",
       },
+      {
+        "queue": "crow-cctv-batch-queue",
+        "binding": "CCTV_QUEUE",
+      },
     ],
   },
   "routes": [
@@ -91,6 +95,10 @@
             "queue": "crow-pattern-queue-dev",
             "binding": "PATTERN_QUEUE",
           },
+          {
+            "queue": "crow-cctv-batch-queue-dev",
+            "binding": "CCTV_QUEUE",
+          },
         ],
       },
     },
@@ -120,6 +128,10 @@
           {
             "queue": "crow-pattern-queue-local",
             "binding": "PATTERN_QUEUE",
+          },
+          {
+            "queue": "crow-cctv-batch-queue-local",
+            "binding": "CCTV_QUEUE",
           },
         ],
       },

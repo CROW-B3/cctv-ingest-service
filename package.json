@@ -1,6 +1,6 @@
 {
   "name": "@b3-crow/cctv-ingest-service",
-  "description": "Cloudflare Worker for CCTV stream ingestion and Gemini Live API analysis",
+  "description": "Cloudflare Worker for CCTV stream ingestion and Workers AI vision analysis",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --env local --port 8015 --inspector-port 9240 --persist-to ../.wrangler/state",
