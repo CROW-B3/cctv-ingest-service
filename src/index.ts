@@ -45,18 +45,35 @@ async function verifyApiKeyAndExtractOrganization(
   return organizationId ? { organizationId } : null;
 }
 
+const VISION_ANALYSIS_PROMPT = [
+  'Analyze this CCTV frame from a retail/commercial environment. Focus on:',
+  '1. Customer behavior: browsing, purchasing, waiting, entering, exiting',
+  '2. People count: exact number of visible individuals',
+  '3. Product interactions: which displays or shelves customers are engaging with',
+  '4. Contact patterns: group conversations, staff-customer interactions',
+  '5. Movement patterns: direction of foot traffic, dwell zones',
+  'Respond with a concise JSON-like summary of observations.',
+].join(' ');
+
 async function runVisionAnalysis(ai: Ai, frameData: string): Promise<string> {
   try {
-    const result = await ai.run('@cf/uform/uform-gen2-qwen-500m' as any, {
-      image: [...atob(frameData)].map(char => char.charCodeAt(0)),
-      prompt: 'Describe what you see. Count people. Note any unusual activity.',
-      max_tokens: 128,
+    const imageBytes = Uint8Array.from(atob(frameData), char => char.charCodeAt(0));
+    const result = await ai.run('@cf/google/gemma-3-12b-it' as any, {
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: VISION_ANALYSIS_PROMPT },
+            { type: 'image', image: [...imageBytes] },
+          ],
+        },
+      ],
+      max_tokens: 512,
     });
-    const output = result as { description?: string } | string;
+    const output = result as { response?: string } | string;
     if (typeof output === 'string') return output;
-    return output?.description ?? 'Frame analyzed';
+    return output?.response ?? 'Frame analyzed';
   } catch {
-    // Fallback: return placeholder so queue message is still sent
     return 'CCTV frame received (vision analysis unavailable)';
   }
 }
@@ -169,11 +186,12 @@ async function processFrame(
   return description;
 }
 
+app.get('/', c => c.json({ status: 'ok', service: 'cctv-ingest-service' }));
+
 app.get('/health', c =>
   c.json({ status: 'ok', service: 'cctv-ingest-service' }),
 );
 
-// Gateway-routed health: /api/v1/cctv/health → forwarded as /api/v1/cctv/health
 app.get('/api/v1/cctv/health', c =>
   c.json({ status: 'ok', service: 'cctv-ingest-service' }),
 );
@@ -205,9 +223,8 @@ app.post('/api/v1/cctv/ingest/frame', async c => {
 
     return c.json({ success: true, description });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error('[ingest/frame] error:', msg);
-    return c.json({ error: msg }, 500);
+    console.error('[ingest/frame] error:', err instanceof Error ? err.message : String(err));
+    return c.json({ error: 'Internal server error' }, 500);
   }
 });
 
@@ -220,6 +237,10 @@ app.post('/api/v1/cctv/ingest/batch', async c => {
   }>();
   if (!Array.isArray(body.frames) || body.frames.length === 0) {
     return c.json({ error: 'Missing required field: frames (non-empty array)' }, 400);
+  }
+
+  if (body.frames.length > 100) {
+    return c.json({ error: 'Batch size exceeds maximum of 100 frames' }, 400);
   }
 
   const { organizationId } = auth;
@@ -330,26 +351,82 @@ app.get('/ws', async c => {
   const isWebSocketUpgrade = c.req.header('Upgrade') === 'websocket';
   if (!isWebSocketUpgrade) return c.text('Expected WebSocket upgrade', 426);
 
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
   const durableObjectId = c.env.INGEST_SESSION.newUniqueId();
   const durableObjectStub = c.env.INGEST_SESSION.get(durableObjectId);
 
   const requestUrl = new URL(c.req.url);
+  requestUrl.searchParams.delete('apiKey');
+  const forwardHeaders = new Headers(c.req.raw.headers);
+  forwardHeaders.set('X-Resolved-Organization-Id', auth.organizationId);
+
   const forwardedRequest = new Request(requestUrl.toString(), {
-    headers: c.req.raw.headers,
+    headers: forwardHeaders,
   });
 
   return durableObjectStub.fetch(forwardedRequest);
 });
 
 app.get('/sessions', async c => {
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
   const database = drizzle(c.env.DB, { schema });
-  const allSessions = await database.select().from(schema.sessions).all();
+  const allSessions = await database
+    .select()
+    .from(schema.sessions)
+    .where(eq(schema.sessions.organizationId, auth.organizationId))
+    .all();
+  return c.json(allSessions);
+});
+
+app.get('/api/v1/cctv/sessions', async c => {
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
+  const database = drizzle(c.env.DB, { schema });
+  const allSessions = await database
+    .select()
+    .from(schema.sessions)
+    .where(eq(schema.sessions.organizationId, auth.organizationId))
+    .all();
   return c.json(allSessions);
 });
 
 app.get('/sessions/:id/results', async c => {
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
   const sessionId = c.req.param('id');
   const database = drizzle(c.env.DB, { schema });
+
+  const session = await database.select().from(schema.sessions).where(eq(schema.sessions.id, sessionId)).get();
+  if (!session || session.organizationId !== auth.organizationId) {
+    return c.json({ error: 'Forbidden' }, 403);
+  }
+
+  const sessionResults = await database
+    .select()
+    .from(schema.analysisResults)
+    .where(eq(schema.analysisResults.sessionId, sessionId))
+    .all();
+  return c.json(sessionResults);
+});
+
+app.get('/api/v1/cctv/sessions/:id/results', async c => {
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
+  const sessionId = c.req.param('id');
+  const database = drizzle(c.env.DB, { schema });
+
+  const session = await database.select().from(schema.sessions).where(eq(schema.sessions.id, sessionId)).get();
+  if (!session || session.organizationId !== auth.organizationId) {
+    return c.json({ error: 'Forbidden' }, 403);
+  }
+
   const sessionResults = await database
     .select()
     .from(schema.analysisResults)

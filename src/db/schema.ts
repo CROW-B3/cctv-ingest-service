@@ -9,6 +9,7 @@ export const cameras = sqliteTable('cameras', {
 
 export const sessions = sqliteTable('sessions', {
   id: text('id').primaryKey(),
+  organizationId: text('organization_id'),
   sourceType: text('source_type').notNull(),
   sourceName: text('source_name'),
   startedAt: integer('started_at', { mode: 'timestamp' }).notNull(),
