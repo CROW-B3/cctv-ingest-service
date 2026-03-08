@@ -9,19 +9,25 @@ declare namespace Cloudflare {
 	interface DevEnv {
 		DB: D1Database;
 		INTERACTION_QUEUE: Queue;
-		GEMINI_API_KEY: string;
+		PATTERN_QUEUE: Queue;
+		CCTV_QUEUE: Queue;
+		AI: Ai;
 		INGEST_SESSION: DurableObjectNamespace<import("./src/index").IngestSession>;
 	}
 	interface LocalEnv {
 		DB: D1Database;
 		INTERACTION_QUEUE: Queue;
-		GEMINI_API_KEY: string;
+		PATTERN_QUEUE: Queue;
+		CCTV_QUEUE: Queue;
+		AI: Ai;
 		INGEST_SESSION: DurableObjectNamespace<import("./src/index").IngestSession>;
 	}
 	interface Env {
-		GEMINI_API_KEY: string;
 		DB: D1Database;
 		INTERACTION_QUEUE: Queue;
+		PATTERN_QUEUE: Queue;
+		CCTV_QUEUE: Queue;
+		AI: Ai;
 		INGEST_SESSION: DurableObjectNamespace<import("./src/index").IngestSession>;
 	}
 }
@@ -30,7 +36,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "GEMINI_API_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, never>> {}
 }
 
 // Begin runtime types

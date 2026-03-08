@@ -1,10 +1,10 @@
 export interface Environment {
   DB: D1Database;
   INGEST_SESSION: DurableObjectNamespace;
-  GEMINI_API_KEY: string;
   ENVIRONMENT: 'local' | 'dev' | 'prod';
   INTERACTION_QUEUE: Queue;
   PATTERN_QUEUE: Queue;
+  CCTV_QUEUE: Queue;
   API_GATEWAY_URL: string;
   AI: Ai;
 }
@@ -32,4 +32,21 @@ export interface PatternQueueMessage {
   timestamp: number;
   aiDescription?: string;
   metadata: Record<string, unknown>;
+}
+
+export interface FrameAnalysisResult {
+  frameIndex: number;
+  timestamp: number;
+  description: string;
+}
+
+export interface CctvBatchQueueMessage {
+  organizationId: string;
+  sourceType: 'cctv';
+  sessionId: string;
+  cameraId: string;
+  batchIndex: number;
+  frameAnalyses: FrameAnalysisResult[];
+  batchStartTimestamp: number;
+  batchEndTimestamp: number;
 }
