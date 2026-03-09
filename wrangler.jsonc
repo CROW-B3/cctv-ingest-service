@@ -15,6 +15,8 @@
   "vars": {
     "ENVIRONMENT": "local",
     "API_GATEWAY_URL": "http://localhost:8000",
+    "AUTH_SERVICE_URL": "http://localhost:8001",
+    "USER_SERVICE_URL": "http://localhost:8003",
   },
   "d1_databases": [
     {
@@ -62,6 +64,8 @@
       "vars": {
         "ENVIRONMENT": "dev",
         "API_GATEWAY_URL": "https://dev.api.crowai.dev",
+        "AUTH_SERVICE_URL": "https://dev.internal.auth-api.crowai.dev",
+        "USER_SERVICE_URL": "https://dev.internal.users.crowai.dev",
       },
       "ai": {
         "binding": "AI",
