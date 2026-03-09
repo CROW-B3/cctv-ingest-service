@@ -6,6 +6,9 @@ export interface Environment {
   PATTERN_QUEUE: Queue;
   CCTV_QUEUE: Queue;
   API_GATEWAY_URL: string;
+  AUTH_SERVICE_URL: string;
+  USER_SERVICE_URL: string;
+  INTERNAL_GATEWAY_KEY: string;
   AI: Ai;
 }
 

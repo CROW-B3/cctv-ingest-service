@@ -24,25 +24,46 @@ function extractApiKey(request: Request): string | null {
 
 async function verifyApiKeyAndExtractOrganization(
   request: Request,
-  apiGatewayUrl: string,
+  authServiceUrl: string,
+  internalGatewayKey: string,
+  userServiceUrl?: string,
 ): Promise<{ organizationId: string } | null> {
   const apiKey = extractApiKey(request);
   if (!apiKey) return null;
 
-  const response = await fetch(`${apiGatewayUrl}/api/v1/auth/api-key/verify`, {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (internalGatewayKey) headers['X-Internal-Key'] = internalGatewayKey;
+
+  const response = await fetch(`${authServiceUrl}/api/v1/auth/api-key/verify`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ key: apiKey }),
   });
 
   if (!response.ok) return null;
 
   const data = (await response.json()) as {
-    key?: { metadata?: { organizationId?: string } };
+    key?: { userId?: string; metadata?: { organizationId?: string } };
   };
-  const organizationId = data.key?.metadata?.organizationId;
 
-  return organizationId ? { organizationId } : null;
+  const metadataOrgId = data.key?.metadata?.organizationId;
+  if (metadataOrgId) return { organizationId: metadataOrgId };
+
+  // Resolve org from user record when metadata is missing
+  const userId = data.key?.userId;
+  if (userId && userServiceUrl) {
+    try {
+      const userResp = await fetch(`${userServiceUrl}/api/v1/users/by-auth-id/${userId}`, {
+        headers: { 'X-Internal-Key': internalGatewayKey },
+      });
+      if (userResp.ok) {
+        const userData = (await userResp.json()) as { organizationId?: string };
+        if (userData.organizationId) return { organizationId: userData.organizationId };
+      }
+    } catch { /* fall through */ }
+  }
+
+  return null;
 }
 
 const VISION_ANALYSIS_PROMPT = [
@@ -198,7 +219,7 @@ app.get('/api/v1/cctv/health', c =>
 
 app.post('/api/v1/cctv/ingest/frame', async c => {
   try {
-    const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+    const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
     if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
     const body = await c.req.json<{ cameraId: string; frameData: string; timestamp?: number }>();
@@ -229,7 +250,7 @@ app.post('/api/v1/cctv/ingest/frame', async c => {
 });
 
 app.post('/api/v1/cctv/ingest/batch', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const body = await c.req.json<{
@@ -267,10 +288,7 @@ app.post('/api/v1/cctv/ingest/batch', async c => {
 });
 
 app.post('/api/v1/cctv/ingest', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(
-    c.req.raw,
-    c.env.API_GATEWAY_URL,
-  );
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const body = await c.req.json<CctvIngestBody>();
@@ -319,10 +337,7 @@ app.post('/api/v1/cctv/ingest', async c => {
 });
 
 app.get('/api/v1/cctv/cameras/:organizationId', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(
-    c.req.raw,
-    c.env.API_GATEWAY_URL,
-  );
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const organizationId = c.req.param('organizationId');
@@ -351,7 +366,7 @@ app.get('/ws', async c => {
   const isWebSocketUpgrade = c.req.header('Upgrade') === 'websocket';
   if (!isWebSocketUpgrade) return c.text('Expected WebSocket upgrade', 426);
 
-  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const durableObjectId = c.env.INGEST_SESSION.newUniqueId();
@@ -370,7 +385,7 @@ app.get('/ws', async c => {
 });
 
 app.get('/sessions', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const database = drizzle(c.env.DB, { schema });
@@ -383,7 +398,7 @@ app.get('/sessions', async c => {
 });
 
 app.get('/api/v1/cctv/sessions', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const database = drizzle(c.env.DB, { schema });
@@ -396,7 +411,7 @@ app.get('/api/v1/cctv/sessions', async c => {
 });
 
 app.get('/sessions/:id/results', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const sessionId = c.req.param('id');
@@ -416,7 +431,7 @@ app.get('/sessions/:id/results', async c => {
 });
 
 app.get('/api/v1/cctv/sessions/:id/results', async c => {
-  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.API_GATEWAY_URL);
+  const auth = await verifyApiKeyAndExtractOrganization(c.req.raw, c.env.AUTH_SERVICE_URL, c.env.INTERNAL_GATEWAY_KEY, c.env.USER_SERVICE_URL);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
 
   const sessionId = c.req.param('id');
