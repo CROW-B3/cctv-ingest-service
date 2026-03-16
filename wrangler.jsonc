@@ -7,138 +7,52 @@
   "compatibility_date": "2025-12-17",
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
-  },
-  "ai": {
-    "binding": "AI",
+    "head_sampling_rate": 1
   },
   "vars": {
-    "ENVIRONMENT": "local",
-    "API_GATEWAY_URL": "http://localhost:8000",
-    "AUTH_SERVICE_URL": "http://localhost:8001",
-    "USER_SERVICE_URL": "http://localhost:8003",
+    "ENVIRONMENT": "prod"
   },
+  "durable_objects": {
+    "bindings": []
+  },
+  "migrations": [
+    { "tag": "v1", "new_classes": ["IngestSession"] },
+    { "tag": "v2", "deleted_classes": ["IngestSession"] }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FRAMES",
+      "bucket_name": "crow-cctv-frames"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "crow-cctv-ingest-service-db",
-      "database_id": "f9ea0ac7-1523-489a-b14f-ec611587f4d7",
-      "migrations_dir": "drizzle/migrations",
-    },
-  ],
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "INGEST_SESSION",
-        "class_name": "IngestSession",
-      },
-    ],
-  },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_classes": ["IngestSession"],
-    },
-  ],
-  "queues": {
-    "producers": [
-      {
-        "queue": "crow-interaction-queue",
-        "binding": "INTERACTION_QUEUE",
-      },
-      {
-        "queue": "crow-pattern-queue",
-        "binding": "PATTERN_QUEUE",
-      },
-      {
-        "queue": "crow-cctv-batch-queue",
-        "binding": "CCTV_QUEUE",
-      },
-    ],
-  },
-  "routes": [
-    { "pattern": "cctv.crowai.dev", "custom_domain": true },
+      "database_name": "crow-cctv-ingest-db",
+      "database_id": "d7547f39-7112-457b-84c6-610e2686cce5",
+      "migrations_dir": "migrations"
+    }
   ],
   "env": {
     "dev": {
       "vars": {
         "ENVIRONMENT": "dev",
-        "API_GATEWAY_URL": "https://dev.api.crowai.dev",
-        "AUTH_SERVICE_URL": "https://dev.internal.auth-api.crowai.dev",
-        "USER_SERVICE_URL": "https://dev.internal.users.crowai.dev",
+        "CORE_SERVICE_URL": "https://dev.interactions.crowai.dev"
       },
-      "ai": {
-        "binding": "AI",
-      },
-      "routes": [
-        { "pattern": "dev.cctv.crowai.dev", "custom_domain": true },
+      "r2_buckets": [
+        {
+          "binding": "FRAMES",
+          "bucket_name": "crow-cctv-frames-dev"
+        }
       ],
-      "durable_objects": {
-        "bindings": [
-          {
-            "name": "INGEST_SESSION",
-            "class_name": "IngestSession",
-          },
-        ],
-      },
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "crow-cctv-ingest-service-db-dev",
-          "database_id": "b929f908-5831-4089-b531-c18c9615a053",
-          "migrations_dir": "drizzle/migrations",
-        },
-      ],
-      "queues": {
-        "producers": [
-          {
-            "queue": "crow-interaction-queue-dev",
-            "binding": "INTERACTION_QUEUE",
-          },
-          {
-            "queue": "crow-pattern-queue-dev",
-            "binding": "PATTERN_QUEUE",
-          },
-          {
-            "queue": "crow-cctv-batch-queue-dev",
-            "binding": "CCTV_QUEUE",
-          },
-        ],
-      },
-    },
-    "local": {
-      "durable_objects": {
-        "bindings": [
-          {
-            "name": "INGEST_SESSION",
-            "class_name": "IngestSession",
-          },
-        ],
-      },
-      "d1_databases": [
-        {
-          "binding": "DB",
-          "database_name": "crow-cctv-ingest-service-db-local",
-          "database_id": "f56640e9-2114-4917-b00e-820c002a07ff",
-          "migrations_dir": "drizzle/migrations",
-        },
-      ],
-      "queues": {
-        "producers": [
-          {
-            "queue": "crow-interaction-queue-local",
-            "binding": "INTERACTION_QUEUE",
-          },
-          {
-            "queue": "crow-pattern-queue-local",
-            "binding": "PATTERN_QUEUE",
-          },
-          {
-            "queue": "crow-cctv-batch-queue-local",
-            "binding": "CCTV_QUEUE",
-          },
-        ],
-      },
-    },
-  },
+          "database_name": "crow-cctv-ingest-db-dev",
+          "database_id": "629beb8d-b768-4d5b-a566-7e8b243d12d4",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
 }
