@@ -35,6 +35,9 @@
   ],
   "env": {
     "dev": {
+      "routes": [
+        { "pattern": "dev.cctv.crowai.dev", "custom_domain": true }
+      ],
       "vars": {
         "ENVIRONMENT": "dev",
         "CORE_SERVICE_URL": "https://dev.interactions.crowai.dev"
