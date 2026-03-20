@@ -59,7 +59,7 @@ export async function closeExpiredSessions(
   if (!rows.results.length) return [];
 
   const now = new Date().toISOString();
-  const updates = rows.results.map((row) =>
+  const updates = rows.results.map((row: SessionJob) =>
     db
       .prepare('UPDATE sessions SET triggered_at = ? WHERE id = ?')
       .bind(now, `${row.store_id}_${row.session_start}`),

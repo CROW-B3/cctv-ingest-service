@@ -5,7 +5,7 @@ export async function triggerAnalysis(
   job: SessionJob,
 ): Promise<void> {
   if (!url) {
-    console.log(
+    console.warn(
       `[trigger] CORE_SERVICE_URL not set, skipping analysis trigger:`,
       JSON.stringify(job),
     );
