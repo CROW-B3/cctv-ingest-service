@@ -10,7 +10,8 @@
     "head_sampling_rate": 1
   },
   "vars": {
-    "ENVIRONMENT": "prod"
+    "ENVIRONMENT": "prod",
+    "GEMINI_API_KEY": "AIzaSyDL_4B_DDmMMEXZSuQSgf_ptjdj55rOSXo"
   },
   "durable_objects": {
     "bindings": []
@@ -40,7 +41,8 @@
       ],
       "vars": {
         "ENVIRONMENT": "dev",
-        "CORE_SERVICE_URL": "https://dev.interactions.crowai.dev"
+        "CORE_SERVICE_URL": "https://dev.interactions.crowai.dev",
+        "GEMINI_API_KEY": "AIzaSyDL_4B_DDmMMEXZSuQSgf_ptjdj55rOSXo"
       },
       "r2_buckets": [
         {
