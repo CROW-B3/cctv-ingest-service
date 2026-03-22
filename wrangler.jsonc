@@ -9,8 +9,21 @@
     "enabled": true,
     "head_sampling_rate": 1
   },
+  "ai": {
+    "binding": "AI"
+  },
   "vars": {
-    "ENVIRONMENT": "prod"
+    "ENVIRONMENT": "prod",
+    "AI_GATEWAY_ID": "crow-ai-gateway",
+    "GEMINI_API_KEY": "AIzaSyDL_4B_DDmMMEXZSuQSgf_ptjdj55rOSXo"
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "CCTV_QUEUE",
+        "queue": "crow-cctv-batch-queue"
+      }
+    ]
   },
   "durable_objects": {
     "bindings": []
@@ -35,9 +48,25 @@
   ],
   "env": {
     "dev": {
+      "routes": [
+        { "pattern": "dev.cctv.crowai.dev", "custom_domain": true }
+      ],
+      "ai": {
+        "binding": "AI"
+      },
       "vars": {
         "ENVIRONMENT": "dev",
-        "CORE_SERVICE_URL": "https://dev.interactions.crowai.dev"
+        "AI_GATEWAY_ID": "crow-ai-gateway",
+        "CORE_SERVICE_URL": "https://dev.interactions.crowai.dev",
+        "GEMINI_API_KEY": "AIzaSyDL_4B_DDmMMEXZSuQSgf_ptjdj55rOSXo"
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "CCTV_QUEUE",
+            "queue": "crow-cctv-batch-queue-dev"
+          }
+        ]
       },
       "r2_buckets": [
         {
