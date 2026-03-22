@@ -55,7 +55,7 @@ frame.post('/', async (c) => {
     await trackSession(c.env.DB, store_id, bucket_sec);
     const jobs = await closeExpiredSessions(c.env.DB, store_id, bucket_sec);
     for (const job of jobs) {
-      await triggerAnalysis(c.env.CORE_SERVICE_URL, job);
+      await triggerAnalysis(c.env, job);
     }
   } catch (err) {
     console.error('[frame] Session tracking error:', err);
