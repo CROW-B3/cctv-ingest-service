@@ -1,12 +1,12 @@
 import type { Context } from 'hono';
 import type { Env } from './types';
-import { Hono } from 'hono';
+import { OpenAPIHono } from '@hono/zod-openapi';
 import { logger } from 'hono/logger';
 import { frame } from './routes/frame';
 import { latest } from './routes/latest';
 import { sessions } from './routes/sessions';
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new OpenAPIHono<{ Bindings: Env }>();
 
 app.use(logger());
 
@@ -66,5 +66,13 @@ app.get('/sessions/:id/results', (c) => {
 });
 
 app.route('/api/v1/cctv/latest', latest);
+
+app.doc('/docs', {
+  openapi: '3.0.0',
+  info: {
+    version: '1.0.0',
+    title: 'CROW CCTV Ingest Service',
+  },
+});
 
 export default app;
